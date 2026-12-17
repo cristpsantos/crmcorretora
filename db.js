@@ -1,0 +1,63 @@
+const path = require('path');
+const fs = require('fs');
+const { DatabaseSync } = require('node:sqlite');
+
+const ROOT = __dirname;
+const DATA_DIR = path.join(ROOT, 'data');
+const UPLOAD_DIR = path.join(ROOT, 'uploads');
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+// Banco SQLite gratuito e local. Para usar outro caminho, defina DB_PATH.
+const DB_PATH = process.env.DB_PATH || path.join(DATA_DIR, 'crm.db');
+
+const db = new DatabaseSync(DB_PATH);
+db.exec('PRAGMA foreign_keys = ON;');
+db.exec('PRAGMA journal_mode = WAL;');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS clients (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    cpf TEXT,
+    phone TEXT,
+    email TEXT,
+    birth_date TEXT,
+    address TEXT,
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
+
+  CREATE TABLE IF NOT EXISTS policies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    policy_number TEXT NOT NULL,
+    insurance_type TEXT,
+    insurer TEXT,
+    premium REAL,
+    start_date TEXT,
+    renewal_date TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'Ativa',
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
+
+  CREATE TABLE IF NOT EXISTS attachments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    policy_id INTEGER NOT NULL REFERENCES policies(id) ON DELETE CASCADE,
+    original_name TEXT NOT NULL,
+    stored_name TEXT NOT NULL,
+    mime_type TEXT,
+    size INTEGER,
+    uploaded_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_policies_client ON policies(client_id);
+  CREATE INDEX IF NOT EXISTS idx_policies_renewal ON policies(renewal_date);
+  CREATE INDEX IF NOT EXISTS idx_attachments_policy ON attachments(policy_id);
+`);
+
+module.exports = { db, DB_PATH, DATA_DIR, UPLOAD_DIR };

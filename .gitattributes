@@ -1,0 +1,9 @@
+# Normaliza finais de linha: LF no repositório e no checkout (Linux/WSL/Docker)
+* text=auto eol=lf
+
+# Arquivos binários
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.pdf binary
