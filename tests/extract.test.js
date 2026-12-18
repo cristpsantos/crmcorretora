@@ -143,6 +143,46 @@ const LAYOUTS = [
       start_date: '2026-03-15', renewal_date: '2027-03-15', premium: 780.5,
     },
   },
+  {
+    name: 'F — Amil Dental PJ (plano odontológico empresarial)',
+    build(doc) {
+      doc.fontSize(14).text('AMIL DENTAL', 50, 50);
+      doc.fontSize(10);
+      doc.moveDown(2);
+      doc.text('Plano Odontológico Empresarial');
+      doc.text('Apólice nº 1122334455');
+      doc.text('Beneficiário: Clínica Sorriso Ltda');
+      doc.text('CNPJ: 12.345.678/0001-99');
+      doc.text('Telefone: (11) 99999-1111');
+      doc.text('E-mail: contato@clinicasorriso.com');
+      doc.text('Vigência: 01/12/2026 a 01/12/2027');
+      doc.text('Prêmio Total: R$ 1.290,50');
+    },
+    expected: {
+      policy_number: '1122334455', insurer: 'Amil', insurance_type: 'Dental PJ',
+      start_date: '2026-12-01', renewal_date: '2027-12-01', premium: 1290.5,
+    },
+  },
+  {
+    name: 'G — Odonto Company Dental PF (plano dental individual)',
+    build(doc) {
+      doc.fontSize(14).text('ODONTO COMPANY', 50, 50);
+      doc.fontSize(10);
+      doc.moveDown(2);
+      doc.text('Plano Dental Individual');
+      doc.text('Apólice nº 6677889900');
+      doc.text('Segurado: Roberto Alves');
+      doc.text('CPF: 555.444.333-00');
+      doc.text('Telefone: (51) 93333-6060');
+      doc.text('E-mail: roberto.alves@email.com');
+      doc.text('Vigência: 15/01/2027 a 15/01/2028');
+      doc.text('Prêmio Total: R$ 780,00');
+    },
+    expected: {
+      name: 'Roberto Alves', phone: '(51) 93333-6060', policy_number: '6677889900', insurance_type: 'Dental PF',
+      start_date: '2027-01-15', renewal_date: '2028-01-15', premium: 780,
+    },
+  },
 ];
 
 (async () => {

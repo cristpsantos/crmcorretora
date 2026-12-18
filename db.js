@@ -35,6 +35,8 @@ db.exec(`
     insurance_type TEXT,
     insurer TEXT,
     premium REAL,
+    payment_method TEXT,
+    installments INTEGER,
     start_date TEXT,
     renewal_date TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'Ativa',
@@ -68,5 +70,18 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
   CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 `);
+
+// Migração suave para bancos já existentes: adiciona as colunas de pagamento
+// sem apagar os dados cadastrados.
+function ensureColumn(table, column, definition) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!columns.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+ensureColumn('policies', 'payment_method', 'TEXT');
+ensureColumn('policies', 'installments', 'INTEGER');
+db.exec('CREATE INDEX IF NOT EXISTS idx_policies_payment_method ON policies(payment_method);');
 
 module.exports = { db, DB_PATH, DATA_DIR };

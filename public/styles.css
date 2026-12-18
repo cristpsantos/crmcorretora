@@ -408,6 +408,7 @@ h3 { font-size: 16px; font-weight: 700; }
 .stat-card.accent-purple { --accent: #8b5cf6; --accent-soft: #ede9fe; --accent-text: #6d28d9; }
 .stat-card.accent-primary { --accent: #3b82f6; --accent-soft: #dbeafe; --accent-text: #1d4ed8; }
 .stat-card.accent-success { --accent: #22c55e; --accent-soft: #dcfce7; --accent-text: #15803d; }
+.stat-card.accent-teal { --accent: #14b8a6; --accent-soft: #ccfbf1; --accent-text: #0f766e; }
 
 .stat-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .stat-icon {
@@ -605,6 +606,24 @@ h3 { font-size: 16px; font-weight: 700; }
   cursor: pointer;
 }
 .filter-inline select:focus { border-color: var(--primary); }
+
+.check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+.check-inline input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
 
 /* ---------------------------------------------------------------- Lista de aniversariantes */
 

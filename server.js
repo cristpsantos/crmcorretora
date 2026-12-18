@@ -168,6 +168,24 @@ function validatePolicyPayload(b) {
 
   const status = b.status === 'Cancelada' ? 'Cancelada' : 'Ativa';
 
+  const payment_method = clean(b.payment_method);
+  let installments = null;
+  const rawInstallments = b.installments;
+  const installmentsBlank =
+    rawInstallments === '' ||
+    rawInstallments === null ||
+    rawInstallments === undefined ||
+    (typeof rawInstallments === 'string' && rawInstallments.trim() === '');
+  if (!installmentsBlank) {
+    const n =
+      typeof rawInstallments === 'number' ? rawInstallments : Number(String(rawInstallments).trim());
+    if (!Number.isInteger(n) || n < 1 || n > 360) {
+      errors.push('Quantidade de parcelas inválida. Informe um número inteiro entre 1 e 360.');
+    } else {
+      installments = n;
+    }
+  }
+
   return {
     errors,
     data: {
@@ -175,6 +193,8 @@ function validatePolicyPayload(b) {
       insurance_type: clean(b.insurance_type),
       insurer: clean(b.insurer),
       premium,
+      payment_method,
+      installments,
       start_date: start_date || null,
       renewal_date,
       status,
@@ -386,8 +406,8 @@ app.post('/api/imports/:id/commit', (req, res) => {
 
     const pinfo = db
       .prepare(
-        `INSERT INTO policies (client_id, policy_number, insurance_type, insurer, premium, start_date, renewal_date, status, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO policies (client_id, policy_number, insurance_type, insurer, premium, payment_method, installments, start_date, renewal_date, status, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         clientId,
@@ -395,6 +415,8 @@ app.post('/api/imports/:id/commit', (req, res) => {
         policyData.insurance_type,
         policyData.insurer,
         policyData.premium,
+        policyData.payment_method,
+        policyData.installments,
         policyData.start_date,
         policyData.renewal_date,
         policyData.status,
@@ -459,6 +481,11 @@ app.get('/api/dashboard', (req, res) => {
 
   const birthdaysUpcoming = birthdays.filter((b) => b.days_until <= 30).sort((a, b) => a.days_until - b.days_until);
 
+  const boletoPolicies = active
+    .filter((p) => p.payment_method === 'Boleto')
+    .sort((a, b) => String(a.renewal_date).localeCompare(String(b.renewal_date)));
+  const boletoClients = new Set(boletoPolicies.map((p) => p.client_id)).size;
+
   res.json({
     stats: {
       clients: clients.length,
@@ -467,11 +494,14 @@ app.get('/api/dashboard', (req, res) => {
       upcoming_renewals: upcoming.length,
       overdue_renewals: overdue.length,
       birthdays_this_month: birthdaysThisMonth.length,
+      boleto_clients: boletoClients,
+      boleto_active_policies: boletoPolicies.length,
     },
     upcoming_renewals: upcoming,
     overdue_renewals: overdue,
     birthdays_this_month: birthdaysThisMonth,
     birthdays_upcoming: birthdaysUpcoming,
+    boleto_policies: boletoPolicies,
   });
 });
 
@@ -507,10 +537,11 @@ app.get('/api/clients', (req, res) => {
         `SELECT DISTINCT c.* FROM clients c
          LEFT JOIN policies p ON p.client_id = c.id
          WHERE c.name LIKE ? OR c.cpf LIKE ? OR c.phone LIKE ? OR c.email LIKE ?
-            OR p.policy_number LIKE ? OR p.insurer LIKE ?
+            OR p.policy_number LIKE ? OR p.insurer LIKE ? OR p.insurance_type LIKE ?
+            OR p.payment_method LIKE ?
          ORDER BY c.name COLLATE NOCASE ASC`
       )
-      .all(like, like, like, like, like, like);
+      .all(like, like, like, like, like, like, like, like);
   } else {
     rows = db.prepare('SELECT * FROM clients ORDER BY name COLLATE NOCASE ASC').all();
   }
@@ -561,14 +592,16 @@ app.post('/api/clients', (req, res) => {
 
     if (policyData) {
       db.prepare(
-        `INSERT INTO policies (client_id, policy_number, insurance_type, insurer, premium, start_date, renewal_date, status, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO policies (client_id, policy_number, insurance_type, insurer, premium, payment_method, installments, start_date, renewal_date, status, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         clientId,
         policyData.policy_number,
         policyData.insurance_type,
         policyData.insurer,
         policyData.premium,
+        policyData.payment_method,
+        policyData.installments,
         policyData.start_date,
         policyData.renewal_date,
         policyData.status,
@@ -615,13 +648,21 @@ app.delete('/api/clients/:id', (req, res) => {
 /* ------------------------------------------------------------------ */
 
 app.get('/api/policies', (req, res) => {
+  const paymentMethod = clean(req.query.payment_method);
+  const params = [];
+  let where = '';
+  if (paymentMethod) {
+    where = 'WHERE lower(trim(p.payment_method)) = lower(trim(?))';
+    params.push(paymentMethod);
+  }
   const rows = db
     .prepare(
       `SELECT p.*, c.name AS client_name, c.phone AS client_phone, c.email AS client_email
        FROM policies p JOIN clients c ON c.id = p.client_id
+       ${where}
        ORDER BY p.renewal_date ASC`
     )
-    .all()
+    .all(...params)
     .map((p) => ({ ...p, days_until: daysUntil(p.renewal_date) }));
   res.json(rows);
 });
@@ -635,8 +676,8 @@ app.post('/api/clients/:id/policies', (req, res) => {
 
   const info = db
     .prepare(
-      `INSERT INTO policies (client_id, policy_number, insurance_type, insurer, premium, start_date, renewal_date, status, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO policies (client_id, policy_number, insurance_type, insurer, premium, payment_method, installments, start_date, renewal_date, status, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       client.id,
@@ -644,6 +685,8 @@ app.post('/api/clients/:id/policies', (req, res) => {
       data.insurance_type,
       data.insurer,
       data.premium,
+      data.payment_method,
+      data.installments,
       data.start_date,
       data.renewal_date,
       data.status,
@@ -663,7 +706,8 @@ app.put('/api/policies/:id', (req, res) => {
 
   db.prepare(
     `UPDATE policies
-     SET policy_number = ?, insurance_type = ?, insurer = ?, premium = ?, start_date = ?, renewal_date = ?, status = ?, notes = ?,
+     SET policy_number = ?, insurance_type = ?, insurer = ?, premium = ?, payment_method = ?, installments = ?,
+         start_date = ?, renewal_date = ?, status = ?, notes = ?,
          updated_at = datetime('now', 'localtime')
      WHERE id = ?`
   ).run(
@@ -671,6 +715,8 @@ app.put('/api/policies/:id', (req, res) => {
     data.insurance_type,
     data.insurer,
     data.premium,
+    data.payment_method,
+    data.installments,
     data.start_date,
     data.renewal_date,
     data.status,

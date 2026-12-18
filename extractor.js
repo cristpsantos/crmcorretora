@@ -501,6 +501,8 @@ function canonicalInsurer(foldedText) {
 const TYPE_RULES = [
   { type: 'Auto', re: /\bseguro\s+auto\b|\bautomovel\b|\bautomoveis\b|\bautomotivo\b|\bveicular\b|\bveiculo\b|\bmoto\b|\bmotocicleta\b|\bcarro\b|\bauto\b/ },
   { type: 'Residencial', re: /\bresidencial\b|\bhabitacional\b|\bresidencia\b|\bimovel\b|\bimoveis\b/ },
+  { type: 'Dental PJ', re: /\bdental\s+pj\b|\bodonto(?:logico)?\s+pj\b|\b(?:dental|odonto(?:logico)?)\s+(?:empresarial|corporativo|cnpj)\b|\bplano\s+(?:dental|odonto(?:logico)?)\s+(?:empresarial|corporativo|cnpj)\b/ },
+  { type: 'Dental PF', re: /\bdental\s+pf\b|\bodonto(?:logico)?\s+pf\b|\b(?:dental|odonto(?:logico)?)\s+(?:individual|pessoal|familiar)\b|\bplano\s+(?:dental|odonto(?:logico)?)\s+(?:individual|pessoal|familiar)\b/ },
   { type: 'Saúde', re: /\bsaude\b|\bplano\s+medico\b|\bmedico\b|\bhospitalar\b|\bodonto(?:logico)?\b|\bdental\b/ },
   { type: 'Empresarial', re: /\bempresarial\b|\bpatrimonial\b|\bempresa\b|\bempresas\b/ },
   { type: 'Viagem', re: /\bviagem\b|\bviagens\b/ },

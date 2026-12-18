@@ -13,6 +13,7 @@
     dashboard: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     calendarClock: '<path d="M21 10V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="18" cy="18" r="4"/><polyline points="18 16.5 18 18 19 19"/>',
+    card: '<rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/>',
     gift: '<polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>',
     alert: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
@@ -44,7 +45,20 @@
 
   const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
   const MONTHS_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-  const INSURANCE_TYPES = ['Auto', 'Residencial', 'Vida', 'Saúde', 'Empresarial', 'Viagem', 'Previdência', 'Outros'];
+  const INSURANCE_TYPES = ['Auto', 'Residencial', 'Vida', 'Saúde', 'Dental PJ', 'Dental PF', 'Empresarial', 'Viagem', 'Previdência', 'Outros'];
+  const PAYMENT_METHODS = ['Boleto', 'Cartão de crédito', 'Cartão de débito', 'Débito automático', 'Pix', 'Dinheiro', 'Outros'];
+  const PAYMENT_METHOD_SLUGS = {
+    Boleto: 'boleto',
+    'Cartão de crédito': 'cartao-credito',
+    'Cartão de débito': 'cartao-debito',
+    'Débito automático': 'debito-automatico',
+    Pix: 'pix',
+    Dinheiro: 'dinheiro',
+    Outros: 'outros',
+  };
+  const PAYMENT_SLUG_TO_METHOD = Object.fromEntries(
+    Object.entries(PAYMENT_METHOD_SLUGS).map(([method, slug]) => [slug, method])
+  );
 
   const esc = (s) =>
     String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,6 +100,37 @@
     const n = Number(v);
     if (!Number.isFinite(n)) return '—';
     return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+
+  function paymentMethodSlug(method) {
+    return method === 'all' ? 'all' : PAYMENT_METHOD_SLUGS[method] || 'outros';
+  }
+
+  function paymentSlugToMethod(slug) {
+    if (!slug || slug === 'all') return 'all';
+    return PAYMENT_SLUG_TO_METHOD[String(slug).toLowerCase()] || 'all';
+  }
+
+  function matchesPaymentMethod(policy, method) {
+    if (!method || method === 'all') return true;
+    if (method === 'Outros') {
+      return policy.payment_method === 'Outros' || (!!policy.payment_method && !PAYMENT_METHODS.includes(policy.payment_method));
+    }
+    return policy.payment_method === method;
+  }
+
+  function fmtInstallments(n) {
+    const num = Number(n);
+    return Number.isInteger(num) && num >= 1 ? `${num}x` : '';
+  }
+
+  function paymentBadgeHtml(policy) {
+    const method = policy.payment_method;
+    const inst = fmtInstallments(policy.installments);
+    if (!method && !inst) return '<span class="muted small">—</span>';
+    return `${method ? `<span class="badge ${method === 'Boleto' ? 'warning' : 'neutral'}">${esc(method)}</span>` : ''}${
+      inst ? ` <span class="count-pill">${esc(inst)}</span>` : ''
+    }`;
   }
 
   function fmtSize(bytes) {
@@ -149,11 +194,14 @@
       renewalsTab: '15',
       birthdayMonth: new Date().getMonth() + 1,
       search: '',
+      paymentMethod: 'all',
+      paymentsActiveOnly: true,
     },
     user: null,
     _nav: 0,
     _renewalsPolicies: null,
     _birthdayClients: null,
+    _paymentPolicies: null,
   };
   window.App = App;
 
@@ -170,7 +218,7 @@
   }
 
   function setActiveNav(view) {
-    const map = { dashboard: 'dashboard', clients: 'clients', renewals: 'renewals', birthdays: 'birthdays' };
+    const map = { dashboard: 'dashboard', clients: 'clients', payments: 'payments', renewals: 'renewals', birthdays: 'birthdays' };
     const target = map[view] || 'dashboard';
     document.querySelectorAll('.nav-link').forEach((a) => {
       a.classList.toggle('active', a.dataset.nav === target);
@@ -191,6 +239,7 @@
       if (view === 'dashboard') await renderDashboard(main, token);
       else if (view === 'clients' && id) await renderClientDetail(main, id, token);
       else if (view === 'clients') await renderClients(main, token);
+      else if (view === 'payments') await renderPayments(main, sub, token);
       else if (view === 'renewals') await renderRenewals(main, sub, token);
       else if (view === 'birthdays') await renderBirthdays(main, token);
       else navigate('#/dashboard');
@@ -348,6 +397,31 @@
       </table></div>`;
   }
 
+  function boletoTableHtml(rows) {
+    return `<div class="table-wrap"><table class="table">
+        <thead><tr><th>Cliente</th><th>Seguradora / apólice</th><th>Tipo de seguro</th><th>Parcelas</th><th>Renovação</th></tr></thead>
+        <tbody>
+          ${rows
+            .map(
+              (p) => `<tr class="row-click" onclick="location.hash='#/clients/${p.client_id}'">
+                <td>
+                  <span class="cell-main">${esc(p.client_name)}</span>
+                  ${p.client_phone ? `<span class="cell-sub">${esc(p.client_phone)}</span>` : ''}
+                </td>
+                <td>
+                  <span class="cell-main">${esc(p.insurer || '—')}</span>
+                  <span class="cell-sub">Apólice ${esc(p.policy_number)}</span>
+                </td>
+                <td>${p.insurance_type ? `<span class="badge type">${esc(p.insurance_type)}</span>` : '—'}</td>
+                <td><span class="cell-main">${p.installments ? `${esc(p.installments)}x` : '—'}</span><span class="cell-sub">Boleto</span></td>
+                <td><span class="cell-main">${fmtDate(p.renewal_date)}</span><span class="cell-sub">${daysBadge(p.days_until)}</span></td>
+              </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table></div>`;
+  }
+
   function birthdayRowHtml(b) {
     const badge =
       b.days_until === 0
@@ -379,6 +453,17 @@
     const upcomingPanel = d.upcoming_renewals.length
       ? miniRenewalsTable(d.upcoming_renewals)
       : `<div class="empty">${icon('calendarClock', 'empty-ic')}<h3>Nenhuma renovação nos próximos 15 dias</h3><p>Tudo em dia! Quando alguma apólice estiver perto de vencer, ela aparece aqui.</p></div>`;
+
+    const boletoRows = d.boleto_policies || [];
+    const boletoPanel = boletoRows.length
+      ? `<section class="panel">
+          <div class="panel-head">
+            <h2>${icon('card')} Clientes no boleto <span class="count-pill">${boletoRows.length}</span></h2>
+            <a class="link" href="#/payments/boleto">Ver todos →</a>
+          </div>
+          ${boletoTableHtml(boletoRows)}
+        </section>`
+      : '';
 
     const overduePanel = d.overdue_renewals.length
       ? `<section class="panel">
@@ -412,6 +497,15 @@
         ${statCard({ cls: 'accent-purple', iconName: 'gift', value: s.birthdays_this_month, label: 'Aniversariantes do mês', foot: capitalize(monthName), href: '#/birthdays', highlight: s.birthdays_this_month > 0 })}
         ${statCard({ cls: 'accent-primary', iconName: 'users', value: s.clients, label: 'Clientes', foot: 'Cadastrados no CRM', href: '#/clients' })}
         ${statCard({ cls: 'accent-success', iconName: 'shield', value: s.active_policies, label: 'Apólices ativas', foot: `de ${s.total_policies} apólice${s.total_policies === 1 ? '' : 's'} no total`, href: '#/renewals/all' })}
+        ${statCard({
+          cls: 'accent-teal',
+          iconName: 'card',
+          value: s.boleto_clients || 0,
+          label: 'Clientes no boleto',
+          foot: `${s.boleto_active_policies || 0} apólice${s.boleto_active_policies === 1 ? '' : 's'} ativa${s.boleto_active_policies === 1 ? '' : 's'} em boleto`,
+          href: '#/payments/boleto',
+          highlight: (s.boleto_clients || 0) > 0,
+        })}
       </div>
 
       ${
@@ -432,8 +526,8 @@
                 ${birthdaysPanel}
               </section>
             </div>
-            <div style="height:20px"></div>
-            ${overduePanel}`
+            ${boletoPanel ? `<div style="height:20px"></div>${boletoPanel}` : ''}
+            ${overduePanel ? `<div style="height:20px"></div>${overduePanel}` : ''}`
           : `<section class="panel">
               <div class="empty">
                 ${icon('shield', 'empty-ic')}
@@ -455,6 +549,12 @@
   function policyFieldsHtml(p, opts) {
     p = p || {};
     opts = opts || {};
+    const installmentsValue =
+      p.installments !== null && p.installments !== undefined && p.installments !== ''
+        ? p.installments
+        : p.id
+          ? ''
+          : '1';
     const statusField = opts.withStatus
       ? `<div class="field">
           <label>Status</label>
@@ -483,6 +583,17 @@
         <div class="field">
           <label>Valor do prêmio (R$)</label>
           <input name="premium" type="number" step="0.01" min="0" value="${p.premium !== null && p.premium !== undefined ? esc(p.premium) : ''}" placeholder="0,00" />
+        </div>
+        <div class="field">
+          <label>Forma de pagamento</label>
+          <select name="payment_method">
+            <option value="">Selecione...</option>
+            ${PAYMENT_METHODS.map((t) => `<option value="${t}" ${p.payment_method === t ? 'selected' : ''}>${t}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>Parcelas</label>
+          <input name="installments" type="number" min="1" max="360" step="1" value="${esc(installmentsValue)}" placeholder="Ex.: 12" inputmode="numeric" />
         </div>
         <div class="field">
           <label>Data de início</label>
@@ -585,6 +696,8 @@
               insurer: val('insurer'),
               insurance_type: val('insurance_type'),
               premium: val('premium'),
+              payment_method: val('payment_method'),
+              installments: val('installments'),
               start_date: val('start_date'),
               renewal_date: val('renewal_date'),
               status: 'Ativa',
@@ -684,6 +797,8 @@
             insurance_type: val('insurance_type'),
             insurer: val('insurer'),
             premium: val('premium'),
+            payment_method: val('payment_method'),
+            installments: val('installments'),
             start_date: val('start_date'),
             renewal_date: val('renewal_date'),
             status: val('status'),
@@ -740,6 +855,7 @@
   /* ------------------------------------------------------------------ */
 
   const IMPORT_FIELDS = ['name', 'cpf', 'phone', 'email', 'birth_date', 'policy_number', 'insurer', 'insurance_type', 'start_date', 'renewal_date', 'premium'];
+  const IMPORT_FORM_FIELDS = IMPORT_FIELDS.concat(['payment_method', 'installments']);
 
   function importLabel(text, key, extracted, required) {
     return `<label>${esc(text)}${required ? ' *' : ''}${extracted.includes(key) ? ' <span class="ai-tag" title="Identificado automaticamente no PDF">PDF</span>' : ''}</label>`;
@@ -810,7 +926,8 @@
             </div>
             ${errorMsg ? `<div class="import-error">${icon('alert')}<span>${esc(errorMsg)}</span></div>` : ''}
             <div class="import-hints">
-              <div class="import-hint">${icon('sparkles')}<span><strong>Leitura automática:</strong> nome, telefone, e-mail, data de nascimento, nº da apólice, vigência e prêmio.</span></div>
+              <div class="import-hint">${icon('sparkles')}<span><strong>Leitura automática:</strong> nome, telefone, e-mail, data de nascimento, nº da apólice, seguradora, tipo de seguro, vigência e prêmio.</span></div>
+              <div class="import-hint">${icon('card')}<span><strong>Pagamento:</strong> forma de pagamento e parcelas são preenchidas manualmente para acompanhar boletos e renovações.</span></div>
               <div class="import-hint">${icon('paperclip')}<span><strong>O PDF não é armazenado:</strong> usamos o arquivo apenas para ler os dados; ele continua disponível nas plataformas da seguradora.</span></div>
               <div class="import-hint">${icon('eye')}<span><strong>Você confere antes:</strong> os dados aparecem em um formulário editável e nada é salvo sem a sua confirmação.</span></div>
             </div>
@@ -880,7 +997,7 @@
           if (!form) return state.draft;
           const fd = new FormData(form);
           const out = Object.assign({}, state.draft || {});
-          for (const k of IMPORT_FIELDS) {
+          for (const k of IMPORT_FORM_FIELDS) {
             if (fd.has(k)) out[k] = String(fd.get(k) ?? '');
           }
           return out;
@@ -975,6 +1092,13 @@
                     </select>
                   </div>
                   <div class="field">${importLabel('Valor do prêmio (R$)', 'premium', ex)}${importInput('premium', v.premium, ex, 'type="number" step="0.01" min="0" placeholder="0,00"')}</div>
+                  <div class="field">${importLabel('Forma de pagamento', 'payment_method', ex)}
+                    <select name="payment_method" class="${ex.includes('payment_method') ? 'ai-filled' : ''}">
+                      <option value="">Selecione...</option>
+                      ${PAYMENT_METHODS.map((t) => `<option value="${t}" ${v.payment_method === t ? 'selected' : ''}>${t}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="field">${importLabel('Parcelas', 'installments', ex)}${importInput('installments', v.installments !== null && v.installments !== undefined && v.installments !== '' ? v.installments : '1', ex, 'type="number" min="1" max="360" step="1" placeholder="Ex.: 12" inputmode="numeric"')}</div>
                   <div class="field">${importLabel('Data de início', 'start_date', ex)}${importInput('start_date', v.start_date, ex, 'type="date"')}</div>
                   <div class="field">${importLabel('Data de renovação', 'renewal_date', ex, true)}${importInput('renewal_date', v.renewal_date, ex, 'type="date"')}</div>
                 </div>
@@ -1030,6 +1154,8 @@
               insurer: val('insurer'),
               insurance_type: val('insurance_type'),
               premium: val('premium'),
+              payment_method: val('payment_method'),
+              installments: val('installments'),
               start_date: val('start_date'),
               renewal_date: val('renewal_date'),
               status: 'Ativa',
@@ -1110,8 +1236,12 @@
     } else if (c.policy_count > 0) {
       policiesHtml = `<span class="count-pill muted-pill">${c.policy_count} cancelada${c.policy_count === 1 ? '' : 's'}</span>`;
     }
+    const nrPay =
+      nr && (nr.payment_method || nr.installments)
+        ? `<span class="cell-sub">${esc(nr.payment_method || 'Pagamento')}${nr.installments ? ` · ${esc(nr.installments)}x` : ''}</span>`
+        : '';
     const renewalHtml = nr
-      ? `<span class="cell-main">${fmtDate(nr.renewal_date)}</span><span class="cell-sub">${esc(nr.policy_number)} ${daysBadge(nr.days_until)}</span>`
+      ? `<span class="cell-main">${fmtDate(nr.renewal_date)}</span><span class="cell-sub">${esc(nr.policy_number)} ${daysBadge(nr.days_until)}</span>${nrPay}`
       : `<span class="muted small">Sem apólice ativa</span>`;
 
     return `<tr>
@@ -1244,6 +1374,7 @@
         </div>
         <div class="policy-info">
           <div><span class="label">Prêmio</span><span>${fmtMoney(p.premium)}</span></div>
+          <div><span class="label">Pagamento</span><span>${paymentBadgeHtml(p)}</span></div>
           <div><span class="label">Início</span><span>${fmtDate(p.start_date)}</span></div>
           <div><span class="label">Renovação</span><span>${fmtDate(p.renewal_date)} ${cancelled ? '' : daysBadge(p.days_until)}</span></div>
           <div><span class="label">Observações</span><span>${esc(p.notes) || '—'}</span></div>
@@ -1314,6 +1445,141 @@
         </div>
       </section>`;
   }
+
+  /* ------------------------------------------------------------------ */
+  /* Pagamentos e boletos                                                */
+  /* ------------------------------------------------------------------ */
+
+  function renderPaymentsView() {
+    const policies = App._paymentPolicies || [];
+    const method = App.state.paymentMethod;
+    const base = App.state.paymentsActiveOnly ? policies.filter((p) => p.status === 'Ativa') : policies;
+
+    const tabsEl = document.getElementById('payment-tabs');
+    if (tabsEl) {
+      const options = ['all'].concat(PAYMENT_METHODS);
+      tabsEl.innerHTML = options
+        .map((m) => {
+          const label = m === 'all' ? 'Todos' : m;
+          const count = base.filter((p) => matchesPaymentMethod(p, m)).length;
+          const slug = paymentMethodSlug(m);
+          return `<button type="button" class="tab ${method === m ? 'active' : ''}" data-method="${esc(m)}" onclick="App.setPaymentsMethod('${slug}')">${esc(label)} (${count})</button>`;
+        })
+        .join('');
+    }
+
+    const list = document.getElementById('payments-list');
+    if (!list) return;
+
+    const rows = base
+      .filter((p) => matchesPaymentMethod(p, method))
+      .sort(
+        (a, b) =>
+          String(a.renewal_date).localeCompare(String(b.renewal_date)) ||
+          String(a.client_name).localeCompare(String(b.client_name), 'pt-BR')
+      );
+
+    if (!rows.length) {
+      const activeLabel = App.state.paymentsActiveOnly ? ' ativa' : '';
+      const title =
+        method === 'all'
+          ? `Nenhuma apólice${activeLabel} cadastrada`
+          : `Nenhuma apólice${activeLabel} com pagamento via ${esc(method)}`;
+      list.innerHTML = `<div class="empty">${icon('card', 'empty-ic')}<h3>${title}</h3><p>Cadastre a forma de pagamento e as parcelas nas apólices para acompanhar boletos, cartões e débitos aqui.</p></div>`;
+      return;
+    }
+
+    list.innerHTML = `<div class="table-wrap"><table class="table">
+        <thead>
+          <tr>
+            <th>Cliente</th><th>Apólice / seguradora</th><th>Tipo de seguro</th><th>Pagamento</th><th>Parcelas</th><th>Renovação</th><th class="td-actions">Ações</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows
+            .map((p) => {
+              const cancelled = p.status === 'Cancelada';
+              const sub = [p.insurer || 'Seguradora não informada', p.premium !== null && p.premium !== undefined ? fmtMoney(p.premium) : null]
+                .filter(Boolean)
+                .join(' · ');
+              const methodBadge = p.payment_method
+                ? `<span class="badge ${p.payment_method === 'Boleto' ? 'warning' : 'neutral'}">${esc(p.payment_method)}</span>`
+                : '<span class="muted small">—</span>';
+              return `<tr>
+                <td>
+                  <a class="person" href="#/clients/${p.client_id}" title="${esc(p.client_name)}">
+                    <span class="avatar av-${avatarColor(p.client_name)}">${esc(initials(p.client_name))}</span>
+                    <span>
+                      <span class="cell-main">${esc(p.client_name)}</span>
+                      ${p.client_phone ? `<span class="cell-sub">${esc(p.client_phone)}</span>` : p.client_email ? `<span class="cell-sub">${esc(p.client_email)}</span>` : ''}
+                    </span>
+                  </a>
+                </td>
+                <td>
+                  <span class="cell-main">${esc(p.policy_number)}</span>
+                  <span class="cell-sub">${esc(sub)}</span>
+                </td>
+                <td>${p.insurance_type ? `<span class="badge type">${esc(p.insurance_type)}</span>` : '—'}</td>
+                <td>${methodBadge}</td>
+                <td>${p.installments ? `<span class="cell-main">${esc(p.installments)}x</span>` : '<span class="muted small">—</span>'}</td>
+                <td>
+                  <span class="cell-main">${fmtDate(p.renewal_date)}</span>
+                  <span class="cell-sub">${cancelled ? '<span class="badge neutral">Cancelada</span>' : daysBadge(p.days_until)}</span>
+                </td>
+                <td class="td-actions">
+                  <button class="icon-btn" title="Editar apólice" onclick="App.openPolicyModal(${p.client_id}, ${p.id})">${icon('edit')}</button>
+                  <a class="link" href="#/clients/${p.client_id}">Ver cliente →</a>
+                </td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table></div>`;
+  }
+
+  async function renderPayments(main, sub, token) {
+    App.state.paymentMethod = sub ? paymentSlugToMethod(sub) : 'all';
+    main.innerHTML = loadingHtml();
+    const policies = await api('/api/policies');
+    if (token !== routeSeq) return;
+
+    App._paymentPolicies = policies;
+    main.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>Pagamentos e boletos</h1>
+          <p class="muted">Veja quem paga por boleto, cartão ou débito, o tipo de seguro e a seguradora para emitir cada boleto na plataforma correta.</p>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-toolbar">
+          <div class="tabs" id="payment-tabs"></div>
+          <label class="check-inline">
+            <input type="checkbox" id="payments-active-only" ${App.state.paymentsActiveOnly ? 'checked' : ''} />
+            Somente apólices ativas
+          </label>
+        </div>
+        <div id="payments-list"></div>
+      </div>`;
+
+    const activeOnly = document.getElementById('payments-active-only');
+    activeOnly.addEventListener('change', () => {
+      App.state.paymentsActiveOnly = activeOnly.checked;
+      renderPaymentsView();
+    });
+
+    renderPaymentsView();
+  }
+
+  App.setPaymentsMethod = function (slug) {
+    App.state.paymentMethod = paymentSlugToMethod(slug);
+    try {
+      history.replaceState(null, '', slug && slug !== 'all' ? `#/payments/${slug}` : '#/payments');
+    } catch (_) {
+      /* ignore */
+    }
+    renderPaymentsView();
+  };
 
   /* ------------------------------------------------------------------ */
   /* Renovações                                                          */
