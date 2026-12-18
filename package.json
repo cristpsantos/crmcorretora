@@ -7,6 +7,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node seed.js",
+    "package:win": "node scripts/build-portable.js",
+    "package:check": "node scripts/smoke-portable.js",
     "test": "node tests/extract.test.js && node tests/auth.test.js && node tests/payment.test.js"
   },
   "engines": {

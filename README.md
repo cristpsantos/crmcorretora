@@ -82,6 +82,29 @@ npm run dev
 
 Para mudar a porta: defina a variável de ambiente `PORT` (ex.: `PORT=8080 npm start`).
 
+### Versão portátil para Windows (teste com outro corretor)
+
+Gere um pacote autocontido para Windows 10/11 (64 bits) com o Node.js 24 embutido:
+
+```powershell
+npm run package:win
+```
+
+O comando cria `dist/SeguroCRM-Teste/` e `dist/SeguroCRM-Teste.zip` contendo:
+
+- aplicação + dependências de produção (`npm ci --omit=dev`);
+- `node/node.exe` (o mesmo Node usado no build) e a licença;
+- atalhos `Iniciar CRM.bat`, `Popular dados de exemplo.bat` e `Fazer backup dos dados.bat`;
+- `LEIA-ME.txt` com instruções, dados de demonstração, backup/restauração e limitações.
+
+Quem receber o ZIP só precisa extrair tudo para uma pasta e dar duplo clique em **Iniciar CRM.bat** — não há nada para instalar. O banco fica em `data/crm.db` dentro da pasta extraída (começa vazio; o seed é opcional) e o backup usa `VACUUM INTO` na pasta `backups/`. Os arquivos da versão portátil ficam em `packaging/`.
+
+O build também gera `dist/SeguroCRM-Teste.zip.sha256` e pode ser conferido automaticamente (extrai o ZIP, roda os atalhos `.bat`, inicia com o `node.exe` embutido e testa API, seed, boletos, pagamentos e backup):
+
+```bash
+npm run package:check
+```
+
 ## Login e senha
 
 Na primeira execução, se ainda não houver nenhum usuário no banco, o sistema cria o administrador padrão:
@@ -154,6 +177,11 @@ Bancos já existentes são atualizados automaticamente ao iniciar o servidor: as
 ├── Dockerfile           # Imagem de produção (Node 24 Alpine, usuário sem privilégios)
 ├── docker-compose.yml   # Container + volume persistente (segurocrm_data)
 ├── .dockerignore
+├── scripts/
+│   ├── build-portable.js  # Gera a versão portátil Windows (npm run package:win)
+│   └── smoke-portable.js  # Verifica o ZIP portátil de ponta a ponta (npm run package:check)
+├── packaging/           # Launcher, backup, atalhos .bat e LEIA-ME da versão portátil
+├── licenses/            # Licença do Node.js redistribuído no pacote portátil
 └── data/                # Banco de dados (criado automaticamente)
 ```
 

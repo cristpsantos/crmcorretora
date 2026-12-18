@@ -1,5 +1,6 @@
 node_modules/
 data/
+dist/
 # legado: pasta de anexos de versões anteriores (não é mais usada)
 uploads/
 *.log

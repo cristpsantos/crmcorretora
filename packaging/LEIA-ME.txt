@@ -1,0 +1,79 @@
+SEGUROCRM — VERSÃO DE TESTE PARA CORRETORES
+============================================
+
+O QUE É ESTE PACOTE
+-------------------
+Versão portátil do SeguroCRM para você testar no seu computador (Windows 10/11, 64 bits).
+Não precisa instalar nada: o Node.js usado pelo sistema já vem dentro do pacote.
+Todos os dados ficam somente no seu computador, em um banco SQLite local (pasta "data").
+Os PDFs de apólice importados são apenas lidos para preencher o cadastro e não são armazenados.
+
+COMO ABRIR
+----------
+1. Extraia o ZIP completo para uma pasta sua (ex.: Documentos\SeguroCRM-Teste).
+   Não execute o sistema de dentro do ZIP.
+2. Dê duplo clique em "Iniciar CRM.bat".
+3. O navegador abre automaticamente em http://localhost:3000
+   (se a porta 3000 estiver ocupada, o sistema usa a próxima livre e mostra o endereço na janela preta).
+4. Mantenha a janela preta aberta enquanto usa o sistema. Para encerrar, feche essa janela.
+
+O Windows pode pedir permissão de firewall para o Node.js. O sistema roda no seu próprio
+computador (localhost); permitir em redes privadas é suficiente. Não exponha o sistema na internet.
+
+PRIMEIRO ACESSO
+---------------
+Usuário: admin
+Senha:   admin123
+No primeiro acesso o sistema pede a troca da senha. Anote a nova senha.
+
+DADOS DE DEMONSTRAÇÃO (OPCIONAL)
+--------------------------------
+Para ver o sistema preenchido, feche o CRM e execute "Popular dados de exemplo.bat".
+Ele cria 6 clientes e 7 apólices de exemplo (com boletos e pagamentos variados).
+O script só funciona com o banco vazio; para recomeçar do zero, feche o CRM e apague a pasta "data".
+
+BACKUP E RESTAURAÇÃO
+--------------------
+- Backup: execute "Fazer backup dos dados.bat". Um arquivo crm-AAAAMMDD-HHMMSS.db será criado na
+  pasta "backups". Pode ser executado com o sistema aberto.
+- Restauração: feche o CRM, copie o arquivo de backup para a pasta "data" com o nome crm.db
+  (substituindo o atual) e apague, se existirem, data\crm.db-wal e data\crm.db-shm.
+  Abra o CRM novamente.
+
+O QUE TESTAR
+------------
+- Login, troca de senha e sair do sistema.
+- Clientes: cadastro, edição, busca e aniversariantes.
+- Apólices: cadastro, edição, renovação e vencimentos próximos.
+- Importação de PDF de apólice (o arquivo é lido e descartado; nada é salvo em disco).
+- Pagamentos: forma de pagamento e parcelas (Boleto, Cartão de crédito, Cartão de débito,
+  Débito automático, Pix, Dinheiro e Outros).
+- Tela "Pagamentos": filtros por forma de pagamento, somente ativas, seguradora, tipo e parcelas.
+- Painel inicial: total de clientes e apólices ativas no boleto.
+- Tipos de seguro, incluindo "Dental PJ" e "Dental PF".
+
+LIMITAÇÕES CONHECIDAS DESTA VERSÃO DE TESTE
+-------------------------------------------
+- Uso individual/local (uma pessoa por vez no mesmo computador); não é multiusuário pela internet.
+- Não emite boletos nem integra com bancos/seguradoras: o controle de boletos é apenas de acompanhamento.
+- A importação de PDF funciona melhor com os modelos mais comuns de apólice; se algum campo vier
+  vazio ou errado, corrija antes de salvar.
+- O backup não é automático: faça backups periódicos.
+- Ainda não há perfis avançados de usuários/permissões.
+
+ENVIAR SUGESTÕES E PROBLEMAS
+----------------------------
+Anote o que você fez, o que esperava e o que aconteceu (com print da tela, se possível)
+e envie para quem te entregou o pacote.
+
+CONTEÚDO DO PACOTE
+------------------
+Iniciar CRM.bat .............. inicia o sistema e abre o navegador
+Popular dados de exemplo.bat . cria dados de demonstração (somente com o banco vazio)
+Fazer backup dos dados.bat ... gera cópia do banco na pasta backups\
+LEIA-ME.txt .................. este arquivo
+iniciar.js, backup.js ........ scripts auxiliares
+server.js, db.js, auth.js, extractor.js, seed.js, public\, node_modules\, package.json
+                              aplicação
+node\ ........................ Node.js portátil (node.exe + licença)
+data\ ........................ criada no primeiro uso: banco de dados (crm.db)
