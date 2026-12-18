@@ -64,6 +64,7 @@
       const err = new Error((data && data.error) || `Erro inesperado no servidor (${res.status}).`);
       err.status = res.status;
       err.data = data;
+      if (res.status === 401) location.replace('/login.html');
       throw err;
     }
     return data;
@@ -150,6 +151,7 @@
       birthdayMonth: new Date().getMonth() + 1,
       search: '',
     },
+    user: null,
     _nav: 0,
     _renewalsPolicies: null,
     _birthdayClients: null,
@@ -1622,12 +1624,130 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Conta do usuário (sessão, senha e saída)                             */
+  /* ------------------------------------------------------------------ */
+
+  function renderUserBox() {
+    const user = App.user;
+    if (!user) return;
+    const displayName = user.name || user.username;
+    const avatar = document.getElementById('su-avatar');
+    const name = document.getElementById('su-name');
+    const role = document.getElementById('su-role');
+    const warn = document.getElementById('su-warning');
+
+    if (avatar) avatar.textContent = initials(displayName);
+    if (name) name.textContent = displayName;
+    if (role) role.textContent = `${user.username}${user.role === 'admin' ? ' · administrador' : ''}`;
+    if (warn) warn.hidden = !user.must_change_password;
+  }
+
+  App.openPasswordModal = function () {
+    openModal({
+      title: 'Alterar senha',
+      size: 'sm',
+      bodyHtml: `<form id="password-form" novalidate>
+          <p class="muted small" style="margin:0 0 14px;">Use pelo menos 8 caracteres, combinando letras e números.</p>
+          <div class="field">
+            <label for="pw-current">Senha atual</label>
+            <input id="pw-current" name="current_password" type="password" autocomplete="current-password" required />
+          </div>
+          <div class="field" style="margin-top:12px;">
+            <label for="pw-new">Nova senha</label>
+            <input id="pw-new" name="new_password" type="password" autocomplete="new-password" required />
+          </div>
+          <div class="field" style="margin-top:12px;">
+            <label for="pw-confirm">Confirmar nova senha</label>
+            <input id="pw-confirm" name="confirm_password" type="password" autocomplete="new-password" required />
+          </div>
+          <div class="form-error" id="pw-error" hidden></div>
+          <div class="form-actions">
+            <button type="button" class="btn ghost" data-cancel>Cancelar</button>
+            <button type="submit" class="btn primary">Salvar nova senha</button>
+          </div>
+        </form>`,
+      onMount(body, close) {
+        const form = body.querySelector('#password-form');
+        const errorBox = body.querySelector('#pw-error');
+        const submit = form.querySelector('button[type="submit"]');
+        const showError = (msg) => {
+          errorBox.textContent = msg;
+          errorBox.hidden = false;
+        };
+
+        body.querySelector('[data-cancel]').onclick = close;
+        form.addEventListener('input', () => {
+          errorBox.hidden = true;
+        });
+
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          errorBox.hidden = true;
+
+          const current = form.current_password.value;
+          const next = form.new_password.value;
+          const confirm = form.confirm_password.value;
+
+          if (!current) return showError('Informe a senha atual.');
+          if (next.length < 8) return showError('A nova senha deve ter pelo menos 8 caracteres.');
+          if (!/[a-zA-Z]/.test(next) || !/\d/.test(next)) return showError('A nova senha deve combinar letras e números.');
+          if (next !== confirm) return showError('As senhas novas não coincidem.');
+          if (next === current) return showError('A nova senha deve ser diferente da atual.');
+
+          submit.disabled = true;
+          try {
+            const res = await api('/api/auth/password', {
+              method: 'POST',
+              body: { current_password: current, new_password: next },
+            });
+            App.user = res.user || { ...App.user, must_change_password: false };
+            renderUserBox();
+            close();
+            toast('Senha alterada com sucesso.');
+          } catch (err) {
+            showError(err.message || 'Não foi possível alterar a senha.');
+            submit.disabled = false;
+          }
+        });
+      },
+    });
+  };
+
+  App.logout = async function () {
+    try {
+      await api('/api/auth/logout', { method: 'POST' });
+    } catch (_) {
+      /* segue para o login mesmo sem conexão */
+    }
+    location.replace('/login.html');
+  };
+
+  async function initAuth() {
+    const pwdBtn = document.getElementById('btn-change-password');
+    const warnBtn = document.getElementById('su-warning');
+    const logoutBtn = document.getElementById('btn-logout');
+
+    if (pwdBtn) pwdBtn.addEventListener('click', () => App.openPasswordModal());
+    if (warnBtn) warnBtn.addEventListener('click', () => App.openPasswordModal());
+    if (logoutBtn) logoutBtn.addEventListener('click', () => App.logout());
+
+    try {
+      const data = await api('/api/auth/session');
+      App.user = data.user;
+      renderUserBox();
+    } catch (_) {
+      /* em 401 o api() já redireciona para a tela de login */
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Inicialização                                                       */
   /* ------------------------------------------------------------------ */
 
   window.addEventListener('hashchange', route);
   window.addEventListener('DOMContentLoaded', () => {
     if (!location.hash) location.hash = '#/dashboard';
+    initAuth();
     route();
   });
 })();

@@ -15,6 +15,7 @@ CRM web para corretores de seguros: cadastro de clientes, apólices, renovaçõe
 - **Anexos**: anexe o PDF ou imagem da apólice direto em cada apólice. Os arquivos ficam salvos no servidor e podem ser visualizados, baixados ou removidos.
 - **Renovações**: tela com abas (próximos 15 dias, próximos 30 dias, vencidas, todas) e botão **Renovar +1 ano** que avança a data de vencimento em um ano.
 - **Aniversariantes**: lista por mês com idade que o cliente fará e botão para enviar parabéns pelo WhatsApp.
+- **Login e senha**: tela de login, sessão em cookie `HttpOnly` (7 dias), senha protegida com scrypt e opção de alterar a senha a qualquer momento pelo rodapé da barra lateral. O usuário administrador padrão é criado automaticamente no primeiro acesso.
 
 ## Tecnologias (100% gratuitas)
 
@@ -48,7 +49,7 @@ Depois abra: **http://localhost:3000**
 - Para usar outra porta no host (ex.: 8080): troque `"3000:3000"` por `"8080:3000"` em `docker-compose.yml` e rode `docker compose up -d`
 - Para carregar os dados de demonstração dentro do container: `docker compose exec segurocrm npm run seed`
 
-O container usa Node 24 Alpine, roda com usuário sem privilégios (`node`), instala apenas as dependências de produção, usa o fuso `America/Sao_Paulo` (`TZ`) e tem healthcheck na rota `/api/dashboard`.
+O container usa Node 24 Alpine, roda com usuário sem privilégios (`node`), instala apenas as dependências de produção, usa o fuso `America/Sao_Paulo` (`TZ`) e tem healthcheck na rota pública `/api/health`.
 
 **Backup com Docker:**
 
@@ -80,6 +81,22 @@ npm run dev
 ```
 
 Para mudar a porta: defina a variável de ambiente `PORT` (ex.: `PORT=8080 npm start`).
+
+## Login e senha
+
+Na primeira execução, se ainda não houver nenhum usuário no banco, o sistema cria o administrador padrão:
+
+| Usuário | Senha padrão |
+|---|---|
+| `admin` | `admin123` |
+
+As credenciais também são mostradas no console ao iniciar o servidor.
+
+- **Trocar a senha**: clique em **Alterar senha** (ícone de chave ao lado do seu nome, no rodapé da barra lateral) ou no aviso **Senha padrão · alterar**. Informe a senha atual e a nova (mínimo de 8 caracteres, combinando letras e números). Ao trocar, as sessões abertas em outros dispositivos são encerradas.
+- **Sair**: botão de saída ao lado do nome. O cookie de sessão é apagado e você volta para a tela de login.
+- **Outra senha inicial**: defina a variável `ADMIN_PASSWORD` **antes do primeiro start** — ela só é usada quando o usuário ainda não existe. Com Docker, adicione `ADMIN_PASSWORD: sua-senha-forte` em `environment` no `docker-compose.yml` (ou `docker compose run -e ADMIN_PASSWORD=...`). Depois de criado, troque a senha pelo próprio sistema.
+- **Sessão**: cookie `HttpOnly` + `SameSite=Lax` válido por 7 dias. Todas as rotas `/api/*` (exceto login, sessão, logout e `/api/health`) e as páginas do sistema exigem login; sem sessão, `/` redireciona para `/login.html`.
+- **Bloqueio**: após 5 tentativas de login erradas para o mesmo usuário, novas tentativas ficam bloqueadas por 60 segundos.
 
 ### Dados de demonstração (opcional)
 
@@ -118,15 +135,19 @@ O seed só roda se o banco estiver vazio. Para começar do zero, apague a pasta 
 
 ```
 ├── server.js        # API REST + entrega do front-end
+├── auth.js          # Login, sessões, senhas (scrypt) e usuário administrador padrão
 ├── extractor.js     # Leitura do PDF e interpretação dos dados da apólice
-├── db.js            # Conexão SQLite e criação das tabelas
+├── db.js            # Conexão SQLite e criação das tabelas (inclusive users e sessions)
 ├── seed.js          # Dados de demonstração opcionais
 ├── public/
 │   ├── index.html
+│   ├── login.html   # Tela de login
+│   ├── login.css
 │   ├── styles.css
 │   └── app.js       # SPA (dashboard, clientes, importação, renovações, aniversariantes)
 ├── tests/
-│   └── extract.test.js  # Testes do extrator com 5 layouts de PDF diferentes (npm test)
+│   ├── extract.test.js  # Testes do extrator com 5 layouts de PDF diferentes
+│   └── auth.test.js     # Testes de login, sessão e troca de senha (npm test)
 ├── Dockerfile           # Imagem de produção (Node 24 Alpine, usuário sem privilégios)
 ├── docker-compose.yml   # Container + volumes persistentes (segurocrm_data / segurocrm_uploads)
 ├── .dockerignore
@@ -136,8 +157,15 @@ O seed só roda se o banco estiver vazio. Para começar do zero, apague a pasta 
 
 ## API
 
+Todas as rotas abaixo exigem sessão válida (cookie de login), exceto as quatro primeiras.
+
 | Método | Rota | Descrição |
 |---|---|---|
+| GET | `/api/health` | Verificação de saúde do servidor (público) |
+| POST | `/api/auth/login` | Entra com `{ username, password }` e define o cookie de sessão |
+| GET | `/api/auth/session` | Usuário da sessão atual (401 se não estiver logado) |
+| POST | `/api/auth/logout` | Encerra a sessão e limpa o cookie |
+| POST | `/api/auth/password` | Altera a senha (`{ current_password, new_password }`) e encerra outras sessões |
 | GET | `/api/dashboard` | Cards e listas de renovações próximas/vencidas e aniversariantes |
 | GET | `/api/clients?search=` | Lista/busca clientes |
 | POST | `/api/clients` | Cria cliente (aceita `policy` opcional junto) |
@@ -171,7 +199,7 @@ O seed só roda se o banco estiver vazio. Para começar do zero, apague a pasta 
 npm test
 ```
 
-Gera PDFs de teste com 5 layouts diferentes (linhas simples, duas colunas, texto corrido, valores em colunas, datas por extenso) e confere os campos extraídos.
+Gera PDFs de teste com 5 layouts diferentes (linhas simples, duas colunas, texto corrido, valores em colunas, datas por extenso) e confere os campos extraídos. Também testa a autenticação em um banco temporário (usuário padrão, senha correta/incorreta, sessões e troca de senha).
 
 ## Publicar na internet (opcional)
 

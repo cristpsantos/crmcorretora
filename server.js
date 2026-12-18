@@ -5,11 +5,37 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { db, DB_PATH, UPLOAD_DIR } = require('./db');
 const { extractPolicyFromPdf } = require('./extractor');
+const { router: authRouter, attachUser, requireAuth, ensureDefaultAdmin } = require('./auth');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: '1mb' }));
+app.use(attachUser);
+
+// Cria o usuário administrador padrão na primeira execução (se ainda não houver usuários)
+const seededAdmin = ensureDefaultAdmin();
+
+/* ------------------------------------------------------------------ */
+/* Autenticação                                                        */
+/* ------------------------------------------------------------------ */
+
+app.use('/api/auth', authRouter);
+app.get('/api/health', (req, res) => res.json({ ok: true }));
+
+// Todas as demais rotas da API exigem sessão válida
+app.use('/api', requireAuth);
+
+// Páginas: sem login, só a tela de login; com login, a tela de login redireciona ao sistema
+app.get(['/', '/index.html'], (req, res, next) => {
+  if (!req.user) return res.redirect('/login.html');
+  next();
+});
+app.get('/login.html', (req, res, next) => {
+  if (req.user) return res.redirect('/');
+  next();
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 /* ------------------------------------------------------------------ */
@@ -893,5 +919,14 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(`\n  SeguroCRM rodando em http://localhost:${PORT}`);
-  console.log(`  Banco de dados: ${DB_PATH}\n`);
+  console.log(`  Banco de dados: ${DB_PATH}`);
+  if (seededAdmin) {
+    console.log('\n  Usuário administrador criado:');
+    console.log(`    usuário: ${seededAdmin.username}`);
+    console.log(`    senha:   ${seededAdmin.password}`);
+    if (!seededAdmin.usedEnvPassword) {
+      console.log('  Troque a senha no primeiro acesso (menu do usuário → Alterar senha).');
+    }
+  }
+  console.log('');
 });

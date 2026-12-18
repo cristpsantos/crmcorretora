@@ -154,6 +154,81 @@ h3 { font-size: 16px; font-weight: 700; }
   flex-shrink: 0;
 }
 
+/* Usuário logado no rodapé da barra lateral */
+.sidebar-user {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 8px 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.sidebar-user + .sidebar-foot { margin-top: 0; border-top: 0; padding-top: 4px; }
+
+.su-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+.su-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.25;
+}
+.su-info strong {
+  font-size: 13px;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.su-info small { font-size: 11px; color: #94a3b8; }
+.su-warn {
+  align-self: flex-start;
+  margin-top: 5px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.14);
+  color: #fcd34d;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.su-warn:hover { background: rgba(251, 191, 36, 0.26); color: #fde68a; }
+.su-warn[hidden] { display: none; }
+
+.su-actions { display: flex; gap: 2px; flex-shrink: 0; }
+.su-btn {
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.su-btn svg { width: 16px; height: 16px; }
+.su-btn:hover { background: rgba(255, 255, 255, 0.09); color: #fff; }
+.su-btn:focus-visible { outline: 2px solid #60a5fa; outline-offset: 1px; }
+
 .main {
   flex: 1;
   margin-left: 244px;
@@ -1145,6 +1220,8 @@ h3 { font-size: 16px; font-weight: 700; }
   .nav-link { padding: 8px 12px; font-size: 13.5px; }
   .nav-link.active { box-shadow: inset 0 -3px 0 #60a5fa; background: rgba(59, 130, 246, 0.16); }
   .sidebar-foot { display: none; }
+  .sidebar-user { margin: 0 0 0 auto; padding: 0; border: 0; gap: 6px; }
+  .su-info { display: none; }
   .main { margin-left: 0; padding: 20px 16px 50px; }
   h1 { font-size: 22px; }
 }
