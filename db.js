@@ -4,10 +4,8 @@ const { DatabaseSync } = require('node:sqlite');
 
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
-const UPLOAD_DIR = path.join(ROOT, 'uploads');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 // Banco SQLite gratuito e local. Para usar outro caminho, defina DB_PATH.
 const DB_PATH = process.env.DB_PATH || path.join(DATA_DIR, 'crm.db');
@@ -45,16 +43,6 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
   );
 
-  CREATE TABLE IF NOT EXISTS attachments (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    policy_id INTEGER NOT NULL REFERENCES policies(id) ON DELETE CASCADE,
-    original_name TEXT NOT NULL,
-    stored_name TEXT NOT NULL,
-    mime_type TEXT,
-    size INTEGER,
-    uploaded_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
-  );
-
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -77,9 +65,8 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_policies_client ON policies(client_id);
   CREATE INDEX IF NOT EXISTS idx_policies_renewal ON policies(renewal_date);
-  CREATE INDEX IF NOT EXISTS idx_attachments_policy ON attachments(policy_id);
   CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
   CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 `);
 
-module.exports = { db, DB_PATH, DATA_DIR, UPLOAD_DIR };
+module.exports = { db, DB_PATH, DATA_DIR };

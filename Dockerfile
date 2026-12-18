@@ -16,8 +16,8 @@ RUN npm ci --omit=dev && npm cache clean --force
 # Copia o código da aplicação
 COPY --chown=node:node . .
 
-# Pastas de dados e anexos (montadas como volumes no docker-compose)
-RUN mkdir -p /app/data /app/uploads && chown -R node:node /app/data /app/uploads
+# Pasta de dados (montada como volume no docker-compose)
+RUN mkdir -p /app/data && chown -R node:node /app/data
 
 USER node
 EXPOSE 3000

@@ -1,7 +1,7 @@
 {
   "name": "seguro-crm",
   "version": "1.0.0",
-  "description": "CRM web para corretores de seguros: clientes, apólices, renovações, aniversários e anexos.",
+  "description": "CRM web para corretores de seguros: clientes, apólices, renovações e aniversários, com importação de dados a partir do PDF da apólice.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

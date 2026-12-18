@@ -1,9 +1,8 @@
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
 const crypto = require('crypto');
-const { db, DB_PATH, UPLOAD_DIR } = require('./db');
+const { db, DB_PATH } = require('./db');
 const { extractPolicyFromPdf } = require('./extractor');
 const { router: authRouter, attachUser, requireAuth, ensureDefaultAdmin } = require('./auth');
 
@@ -96,15 +95,6 @@ function birthdayInfo(birthDate) {
   };
 }
 
-function removeUpload(storedName) {
-  if (!storedName) return;
-  try {
-    fs.unlinkSync(path.join(UPLOAD_DIR, path.basename(storedName)));
-  } catch (_) {
-    /* arquivo já não existe */
-  }
-}
-
 function fixFileName(name) {
   // O multer decodifica o nome do arquivo como latin1; isso restaura acentos.
   try {
@@ -194,84 +184,13 @@ function validatePolicyPayload(b) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Upload de anexos                                                    */
-/* ------------------------------------------------------------------ */
-
-const MIME_BY_EXT = {
-  '.pdf': 'application/pdf',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.doc': 'application/msword',
-  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  '.xls': 'application/vnd.ms-excel',
-  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-};
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, UPLOAD_DIR),
-  filename: (req, file, cb) => {
-    const ext = path.extname(fixFileName(file.originalname)).toLowerCase();
-    cb(null, `${Date.now()}-${crypto.randomUUID()}${ext}`);
-  },
-});
-
-const upload = multer({
-  storage,
-  limits: { fileSize: 15 * 1024 * 1024, files: 5 },
-  fileFilter: (req, file, cb) => {
-    const ext = path.extname(fixFileName(file.originalname)).toLowerCase();
-    if (!MIME_BY_EXT[ext]) {
-      return cb(new Error('Tipo de arquivo não permitido. Use PDF, imagens ou documentos do Office (.doc, .docx, .xls, .xlsx).'));
-    }
-    cb(null, true);
-  },
-});
-
-/* ------------------------------------------------------------------ */
 /* Importação de apólice por PDF                                       */
 /* ------------------------------------------------------------------ */
 
-const STAGING_DIR = path.join(UPLOAD_DIR, '_staging');
-fs.mkdirSync(STAGING_DIR, { recursive: true });
-// Remove sobras de importações não concluídas de execuções anteriores
-for (const f of fs.readdirSync(STAGING_DIR)) {
-  try {
-    fs.unlinkSync(path.join(STAGING_DIR, f));
-  } catch (_) {
-    /* ignore */
-  }
-}
-
-const IMPORT_TTL_MS = 60 * 60 * 1000; // 1 hora para concluir a importação
-const pendingImports = new Map();
-
-function removeStaged(storedName) {
-  if (!storedName) return;
-  try {
-    fs.unlinkSync(path.join(STAGING_DIR, path.basename(storedName)));
-  } catch (_) {
-    /* já removido */
-  }
-}
-
-function sweepImports() {
-  const now = Date.now();
-  for (const [id, item] of pendingImports) {
-    if (now - item.createdAt > IMPORT_TTL_MS) {
-      removeStaged(item.storedName);
-      pendingImports.delete(id);
-    }
-  }
-}
-setInterval(sweepImports, 10 * 60 * 1000).unref();
-
+// O PDF é lido em memória apenas para extrair os dados e descartado em
+// seguida: o sistema não guarda o arquivo (ele continua na seguradora).
 const importUpload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => cb(null, STAGING_DIR),
-    filename: (req, file, cb) => cb(null, `import-${Date.now()}-${crypto.randomUUID()}.pdf`),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024, files: 1 },
   fileFilter: (req, file, cb) => {
     const ext = path.extname(fixFileName(file.originalname)).toLowerCase();
@@ -281,6 +200,17 @@ const importUpload = multer({
     cb(null, true);
   },
 });
+
+const IMPORT_TTL_MS = 60 * 60 * 1000; // 1 hora para concluir a importação
+const pendingImports = new Map();
+
+function sweepImports() {
+  const now = Date.now();
+  for (const [id, item] of pendingImports) {
+    if (now - item.createdAt > IMPORT_TTL_MS) pendingImports.delete(id);
+  }
+}
+setInterval(sweepImports, 10 * 60 * 1000).unref();
 
 const digitsOnly = (s) => String(s || '').replace(/\D/g, '');
 const normName = (s) =>
@@ -337,45 +267,32 @@ app.post('/api/imports', importUpload.single('file'), async (req, res) => {
   if (!file) return res.status(400).json({ error: 'Selecione o arquivo PDF da apólice.' });
 
   const originalName = fixFileName(file.originalname);
-  try {
-    const buffer = await fs.promises.readFile(file.path);
-    if (!buffer.subarray(0, 1024).toString('latin1').includes('%PDF-')) {
-      removeStaged(file.filename);
-      return res.status(422).json({ error: 'O arquivo enviado não parece ser um PDF válido.' });
-    }
-
-    let parsed;
-    try {
-      parsed = await extractPolicyFromPdf(buffer);
-    } catch (err) {
-      removeStaged(file.filename);
-      return res.status(422).json({ error: err.message || 'Não foi possível ler o PDF.' });
-    }
-
-    sweepImports();
-    const id = crypto.randomUUID();
-    pendingImports.set(id, {
-      id,
-      storedName: file.filename,
-      originalName,
-      size: file.size,
-      createdAt: Date.now(),
-    });
-
-    res.status(201).json({
-      id,
-      file: { name: originalName, size: file.size },
-      fields: parsed.fields,
-      extracted_fields: parsed.extracted_fields,
-      warnings: parsed.warnings,
-      text_length: parsed.text_length,
-      preview: parsed.preview,
-      duplicates: findImportDuplicates(parsed.fields),
-    });
-  } catch (err) {
-    removeStaged(file.filename);
-    throw err;
+  const buffer = file.buffer || Buffer.alloc(0);
+  if (!buffer.subarray(0, 1024).toString('latin1').includes('%PDF-')) {
+    return res.status(422).json({ error: 'O arquivo enviado não parece ser um PDF válido.' });
   }
+
+  let parsed;
+  try {
+    parsed = await extractPolicyFromPdf(buffer);
+  } catch (err) {
+    return res.status(422).json({ error: err.message || 'Não foi possível ler o PDF.' });
+  }
+
+  sweepImports();
+  const id = crypto.randomUUID();
+  pendingImports.set(id, { id, originalName, size: file.size, createdAt: Date.now() });
+
+  res.status(201).json({
+    id,
+    file: { name: originalName, size: file.size },
+    fields: parsed.fields,
+    extracted_fields: parsed.extracted_fields,
+    warnings: parsed.warnings,
+    text_length: parsed.text_length,
+    preview: parsed.preview,
+    duplicates: findImportDuplicates(parsed.fields),
+  });
 });
 
 app.post('/api/imports/:id/commit', (req, res) => {
@@ -429,17 +346,7 @@ app.post('/api/imports/:id/commit', (req, res) => {
     });
   }
 
-  const src = path.join(STAGING_DIR, item.storedName);
-  if (!fs.existsSync(src)) {
-    pendingImports.delete(item.id);
-    return res.status(410).json({ error: 'O arquivo do PDF não está mais disponível. Envie novamente.' });
-  }
-
-  const storedName = `${Date.now()}-${crypto.randomUUID()}.pdf`;
-  const dest = path.join(UPLOAD_DIR, storedName);
-
   db.exec('BEGIN');
-  let moved = false;
   try {
     let clientId;
     if (mode === 'existing') {
@@ -495,13 +402,6 @@ app.post('/api/imports/:id/commit', (req, res) => {
       );
     const policyId = Number(pinfo.lastInsertRowid);
 
-    fs.renameSync(src, dest);
-    moved = true;
-
-    db.prepare(
-      'INSERT INTO attachments (policy_id, original_name, stored_name, mime_type, size) VALUES (?, ?, ?, ?, ?)'
-    ).run(policyId, item.originalName, storedName, 'application/pdf', item.size);
-
     db.exec('COMMIT');
     pendingImports.delete(item.id);
 
@@ -513,17 +413,12 @@ app.post('/api/imports/:id/commit', (req, res) => {
     } catch (_) {
       /* ignore */
     }
-    if (moved) removeUpload(storedName);
     throw err;
   }
 });
 
 app.delete('/api/imports/:id', (req, res) => {
-  const item = pendingImports.get(req.params.id);
-  if (item) {
-    removeStaged(item.storedName);
-    pendingImports.delete(item.id);
-  }
+  pendingImports.delete(req.params.id);
   res.json({ ok: true });
 });
 
@@ -629,9 +524,6 @@ app.get('/api/clients/:id', (req, res) => {
   const policies = db
     .prepare('SELECT * FROM policies WHERE client_id = ? ORDER BY renewal_date ASC')
     .all(client.id);
-  const attStmt = db.prepare(
-    'SELECT id, policy_id, original_name, mime_type, size, uploaded_at FROM attachments WHERE policy_id = ? ORDER BY uploaded_at DESC, id DESC'
-  );
 
   res.json({
     ...client,
@@ -639,7 +531,6 @@ app.get('/api/clients/:id', (req, res) => {
     policies: policies.map((p) => ({
       ...p,
       days_until: daysUntil(p.renewal_date),
-      attachments: attStmt.all(p.id),
     })),
   });
 });
@@ -715,16 +606,7 @@ app.delete('/api/clients/:id', (req, res) => {
   const client = db.prepare('SELECT id FROM clients WHERE id = ?').get(req.params.id);
   if (!client) return res.status(404).json({ error: 'Cliente não encontrado.' });
 
-  const files = db
-    .prepare(
-      `SELECT a.stored_name FROM attachments a
-       JOIN policies p ON p.id = a.policy_id
-       WHERE p.client_id = ?`
-    )
-    .all(client.id);
-
   db.prepare('DELETE FROM clients WHERE id = ?').run(client.id);
-  files.forEach((f) => removeUpload(f.stored_name));
   res.json({ ok: true });
 });
 
@@ -769,7 +651,7 @@ app.post('/api/clients/:id/policies', (req, res) => {
     );
 
   const created = db.prepare('SELECT * FROM policies WHERE id = ?').get(Number(info.lastInsertRowid));
-  res.status(201).json({ ...created, days_until: daysUntil(created.renewal_date), attachments: [] });
+  res.status(201).json({ ...created, days_until: daysUntil(created.renewal_date) });
 });
 
 app.put('/api/policies/:id', (req, res) => {
@@ -817,76 +699,7 @@ app.delete('/api/policies/:id', (req, res) => {
   const policy = db.prepare('SELECT id FROM policies WHERE id = ?').get(req.params.id);
   if (!policy) return res.status(404).json({ error: 'Apólice não encontrada.' });
 
-  const files = db.prepare('SELECT stored_name FROM attachments WHERE policy_id = ?').all(policy.id);
   db.prepare('DELETE FROM policies WHERE id = ?').run(policy.id);
-  files.forEach((f) => removeUpload(f.stored_name));
-  res.json({ ok: true });
-});
-
-/* ------------------------------------------------------------------ */
-/* Anexos                                                              */
-/* ------------------------------------------------------------------ */
-
-function requirePolicy(req, res, next) {
-  const policy = db.prepare('SELECT id FROM policies WHERE id = ?').get(req.params.id);
-  if (!policy) return res.status(404).json({ error: 'Apólice não encontrada.' });
-  next();
-}
-
-app.post('/api/policies/:id/attachments', requirePolicy, upload.array('files', 5), (req, res) => {
-  const files = req.files || [];
-  if (!files.length) {
-    return res.status(400).json({ error: 'Nenhum arquivo enviado.' });
-  }
-
-  try {
-    const insert = db.prepare(
-      'INSERT INTO attachments (policy_id, original_name, stored_name, mime_type, size) VALUES (?, ?, ?, ?, ?)'
-    );
-    const select = db.prepare('SELECT * FROM attachments WHERE id = ?');
-    const saved = files.map((f) => {
-      const original = fixFileName(f.originalname);
-      const ext = path.extname(original).toLowerCase();
-      const mime = MIME_BY_EXT[ext] || 'application/octet-stream';
-      const info = insert.run(req.params.id, original, f.filename, mime, f.size);
-      return select.get(Number(info.lastInsertRowid));
-    });
-    res.status(201).json(saved);
-  } catch (err) {
-    files.forEach((f) => removeUpload(f.filename));
-    throw err;
-  }
-});
-
-app.get('/api/attachments/:id', (req, res) => {
-  const a = db.prepare('SELECT * FROM attachments WHERE id = ?').get(req.params.id);
-  if (!a) return res.status(404).json({ error: 'Anexo não encontrado.' });
-
-  const filePath = path.join(UPLOAD_DIR, path.basename(a.stored_name));
-  if (!fs.existsSync(filePath)) {
-    return res.status(404).json({ error: 'Arquivo não encontrado no servidor.' });
-  }
-
-  const mime = a.mime_type || 'application/octet-stream';
-  const canInline = mime === 'application/pdf' || mime.startsWith('image/');
-  const inline = req.query.download !== '1' && canInline;
-
-  const asciiName = a.original_name.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '');
-  res.setHeader('Content-Type', mime);
-  res.setHeader(
-    'Content-Disposition',
-    `${inline ? 'inline' : 'attachment'}; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(a.original_name)}`
-  );
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  fs.createReadStream(filePath).pipe(res);
-});
-
-app.delete('/api/attachments/:id', (req, res) => {
-  const a = db.prepare('SELECT * FROM attachments WHERE id = ?').get(req.params.id);
-  if (!a) return res.status(404).json({ error: 'Anexo não encontrado.' });
-
-  db.prepare('DELETE FROM attachments WHERE id = ?').run(a.id);
-  removeUpload(a.stored_name);
   res.json({ ok: true });
 });
 

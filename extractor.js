@@ -631,7 +631,7 @@ function parsePolicyData(rawText) {
 
   if (textLength < 30) {
     warnings.unshift(
-      'Não encontramos texto selecionável neste PDF (ele pode ser uma imagem digitalizada). Digite os dados manualmente — o PDF será anexado à apólice mesmo assim.'
+      'Não encontramos texto selecionável neste PDF (ele pode ser uma imagem digitalizada). Digite os dados manualmente conferindo o documento original.'
     );
   } else if (missing.length) {
     warnings.push(`Não foi possível identificar automaticamente: ${missing.join(', ')}. Complete os campos manualmente.`);

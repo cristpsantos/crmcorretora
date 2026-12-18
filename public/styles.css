@@ -761,48 +761,8 @@ h3 { font-size: 16px; font-weight: 700; }
 }
 .policy-info > div > span:last-child { font-size: 14.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
-/* ---------------------------------------------------------------- Anexos */
+/* ---------------------------------------------------------------- Arquivo PDF (importação) */
 
-.attachments {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 12px 14px;
-}
-.attachments-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.attachments-head .label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-.attachments-head .label .ic { width: 15px; height: 15px; }
-
-.upload-btn input[type="file"] { display: none; }
-.upload-btn { cursor: pointer; }
-.upload-btn.uploading { pointer-events: none; opacity: 0.75; }
-
-.attachment-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
-
-.attachment-row {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 8px 10px;
-}
 .file-ext {
   width: 42px;
   height: 42px;
@@ -822,19 +782,6 @@ h3 { font-size: 16px; font-weight: 700; }
 .file-ext.xls { background: #16a34a; }
 
 .att-meta { flex: 1; min-width: 0; }
-.att-meta a {
-  display: block;
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.att-meta a:hover { color: var(--primary); }
-.att-actions { display: flex; gap: 2px; flex-shrink: 0; }
-
-.att-empty { margin-top: 10px; font-size: 13px; color: var(--muted); }
 
 /* ---------------------------------------------------------------- Modais */
 

@@ -13,13 +13,10 @@ services:
       TZ: America/Sao_Paulo
       # DB_PATH: /app/data/crm.db   # opcional (padrão já é este caminho)
     volumes:
-      # Os dados (banco SQLite e anexos) ficam fora do container e sobrevivem
+      # Os dados (banco SQLite) ficam fora do container e sobrevivem
       # a reinícios, atualizações e recriação do container.
       - crm_data:/app/data
-      - crm_uploads:/app/uploads
 
 volumes:
   crm_data:
     name: segurocrm_data
-  crm_uploads:
-    name: segurocrm_uploads

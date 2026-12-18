@@ -20,7 +20,6 @@
     search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
     paperclip: '<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
     eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
-    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
     trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
     back: '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
@@ -628,7 +627,7 @@
     const ok = await confirmModal({
       title: 'Excluir cliente',
       messageHtml: `Tem certeza que deseja excluir <strong>${esc(client.name)}</strong>?<br>
-        Todas as apólices e anexos deste cliente também serão removidos. Esta ação não pode ser desfeita.`,
+        Todas as apólices deste cliente também serão removidas. Esta ação não pode ser desfeita.`,
       confirmText: 'Excluir cliente',
     });
     if (!ok) return;
@@ -722,7 +721,7 @@
   App.deletePolicy = async function (id) {
     const ok = await confirmModal({
       title: 'Excluir apólice',
-      messageHtml: 'Tem certeza que deseja excluir esta apólice?<br>Os anexos vinculados a ela também serão removidos.',
+      messageHtml: 'Tem certeza que deseja excluir esta apólice?<br>Esta ação não pode ser desfeita.',
       confirmText: 'Excluir apólice',
     });
     if (!ok) return;
@@ -730,53 +729,6 @@
     try {
       await api(`/api/policies/${id}`, { method: 'DELETE' });
       toast('Apólice excluída.');
-      route();
-    } catch (err) {
-      toast(err.message, 'error');
-    }
-  };
-
-  App.uploadAttachments = async function (policyId, input) {
-    const files = Array.from(input.files || []);
-    if (!files.length) return;
-
-    const fd = new FormData();
-    files.forEach((f) => fd.append('files', f));
-
-    input.disabled = true;
-    const label = input.closest('.upload-btn');
-    const original = label ? label.innerHTML : '';
-    if (label) {
-      label.classList.add('uploading');
-      label.innerHTML = `${icon('refresh', 'spin')} Enviando...`;
-    }
-
-    try {
-      await api(`/api/policies/${policyId}/attachments`, { method: 'POST', body: fd });
-      toast(files.length === 1 ? 'Arquivo anexado com sucesso.' : `${files.length} arquivos anexados com sucesso.`);
-      route();
-    } catch (err) {
-      toast(err.message, 'error');
-      input.disabled = false;
-      input.value = '';
-      if (label) {
-        label.classList.remove('uploading');
-        label.innerHTML = original;
-      }
-    }
-  };
-
-  App.deleteAttachment = async function (id) {
-    const ok = await confirmModal({
-      title: 'Remover anexo',
-      messageHtml: 'Tem certeza que deseja remover este arquivo?',
-      confirmText: 'Remover arquivo',
-    });
-    if (!ok) return;
-
-    try {
-      await api(`/api/attachments/${id}`, { method: 'DELETE' });
-      toast('Anexo removido.');
       route();
     } catch (err) {
       toast(err.message, 'error');
@@ -859,7 +811,7 @@
             ${errorMsg ? `<div class="import-error">${icon('alert')}<span>${esc(errorMsg)}</span></div>` : ''}
             <div class="import-hints">
               <div class="import-hint">${icon('sparkles')}<span><strong>Leitura automática:</strong> nome, telefone, e-mail, data de nascimento, nº da apólice, vigência e prêmio.</span></div>
-              <div class="import-hint">${icon('paperclip')}<span><strong>PDF anexado:</strong> o arquivo fica salvo junto da apólice depois que você confirmar.</span></div>
+              <div class="import-hint">${icon('paperclip')}<span><strong>O PDF não é armazenado:</strong> usamos o arquivo apenas para ler os dados; ele continua disponível nas plataformas da seguradora.</span></div>
               <div class="import-hint">${icon('eye')}<span><strong>Você confere antes:</strong> os dados aparecem em um formulário editável e nada é salvo sem a sua confirmação.</span></div>
             </div>
             <div class="form-actions">
@@ -991,7 +943,7 @@
                 </div>
                 <span class="badge info">Cliente existente</span>
               </div>
-              <p class="muted small import-existing-note">A apólice e o PDF serão adicionados a este cliente. Campos em branco no cadastro (CPF, telefone, e-mail, nascimento) serão completados com os dados lidos do PDF.</p>
+              <p class="muted small import-existing-note">A apólice será adicionada a este cliente. Campos em branco no cadastro (CPF, telefone, e-mail, nascimento) serão completados com os dados lidos do PDF.</p>
               ${fixedClient ? '' : `<button type="button" class="btn ghost sm" data-new-client>${icon('plus')} Cadastrar como novo cliente</button>`}`
             : '';
 
@@ -1114,7 +1066,7 @@
               committed = true;
               pendingImportId = null;
               close();
-              toast(isExisting ? 'Apólice importada e anexada ao cliente.' : 'Cliente e apólice salvos a partir do PDF.');
+              toast(isExisting ? 'Apólice importada para o cliente.' : 'Cliente e apólice salvos a partir do PDF.');
               if (location.hash === `#/clients/${res.client_id}`) route();
               else navigate(`#/clients/${res.client_id}`);
             } catch (err) {
@@ -1272,23 +1224,6 @@
     return `<div class="info-item"><span class="label">${esc(label)}</span><span class="info-value">${valueHtml}</span></div>`;
   }
 
-  function attachmentRowHtml(a) {
-    const ext = (String(a.original_name).split('.').pop() || '').toLowerCase();
-    const cls = ext === 'pdf' ? 'pdf' : ['png', 'jpg', 'jpeg', 'webp'].includes(ext) ? 'img' : ['doc', 'docx'].includes(ext) ? 'doc' : ['xls', 'xlsx'].includes(ext) ? 'xls' : 'other';
-    return `<div class="attachment-row">
-        <span class="file-ext ${cls}">${esc((ext || 'file').slice(0, 4).toUpperCase())}</span>
-        <div class="att-meta">
-          <a href="/api/attachments/${a.id}" target="_blank" rel="noopener" title="Visualizar arquivo">${esc(a.original_name)}</a>
-          <span class="cell-sub">${fmtSize(a.size)} · Enviado em ${fmtDateTime(a.uploaded_at)}</span>
-        </div>
-        <div class="att-actions">
-          <a class="icon-btn" href="/api/attachments/${a.id}" target="_blank" rel="noopener" title="Visualizar">${icon('eye')}</a>
-          <a class="icon-btn" href="/api/attachments/${a.id}?download=1" title="Baixar">${icon('download')}</a>
-          <button class="icon-btn danger" title="Remover anexo" onclick="App.deleteAttachment(${a.id})">${icon('trash')}</button>
-        </div>
-      </div>`;
-  }
-
   function policyCardHtml(p) {
     const cancelled = p.status === 'Cancelada';
     return `<article class="policy-card ${cancelled ? 'cancelled' : ''}">
@@ -1312,20 +1247,6 @@
           <div><span class="label">Início</span><span>${fmtDate(p.start_date)}</span></div>
           <div><span class="label">Renovação</span><span>${fmtDate(p.renewal_date)} ${cancelled ? '' : daysBadge(p.days_until)}</span></div>
           <div><span class="label">Observações</span><span>${esc(p.notes) || '—'}</span></div>
-        </div>
-        <div class="attachments">
-          <div class="attachments-head">
-            <span class="label">${icon('paperclip')} Documentos da apólice (${p.attachments.length})</span>
-            <label class="btn ghost sm upload-btn">
-              ${icon('plus')} Anexar arquivo
-              <input type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx" onchange="App.uploadAttachments(${p.id}, this)" />
-            </label>
-          </div>
-          ${
-            p.attachments.length
-              ? `<div class="attachment-list">${p.attachments.map(attachmentRowHtml).join('')}</div>`
-              : `<div class="att-empty">Nenhum documento anexado. Envie o PDF ou imagem da apólice (até 15 MB por arquivo).</div>`
-          }
         </div>
       </article>`;
   }
@@ -1388,7 +1309,7 @@
           ${
             c.policies.length
               ? c.policies.map(policyCardHtml).join('')
-              : `<div class="empty">${icon('shield', 'empty-ic')}<h3>Nenhuma apólice cadastrada</h3><p>Adicione a apólice deste cliente e anexe o arquivo (PDF ou imagem) para guardar tudo em um só lugar.</p><button class="btn primary" onclick="App.openPolicyModal(${c.id})">${icon('plus')} Adicionar apólice</button></div>`
+              : `<div class="empty">${icon('shield', 'empty-ic')}<h3>Nenhuma apólice cadastrada</h3><p>Importe o PDF da apólice para preencher os dados automaticamente ou adicione manualmente.</p><button class="btn primary" onclick="App.openPolicyModal(${c.id})">${icon('plus')} Adicionar apólice</button></div>`
           }
         </div>
       </section>`;
